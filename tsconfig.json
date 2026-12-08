@@ -7,12 +7,12 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "types": [
-      "void/env"
-    ],
+    "types": ["void/env"],
     "jsx": "react-jsx"
   },
   "include": [
+    "auth.ts",
+    "void.config.ts",
     "src",
     "pages",
     "routes",
