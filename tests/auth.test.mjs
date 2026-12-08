@@ -191,6 +191,10 @@ test("guests stay outside member pages, data, writes and API", async () => {
   assert.equal(sql("SELECT count(*) AS count FROM messages")[0].count, 1);
 });
 
+test("unrecognized notices do not break the public landing page", async () => {
+  assert.equal((await client()("/?notice=__proto__")).status, 200);
+});
+
 test("invalid verification links show recovery instructions without a success notice", async () => {
   const guest = client();
   const response = await guest(

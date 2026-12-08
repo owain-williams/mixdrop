@@ -20,7 +20,8 @@ export const loader = defineHandler((c) => {
     reset: "Your password was changed. Log in with your new password.",
   };
   return {
-    notice: c.req.query("error") ? null : (notices[notice ?? ""] ?? null),
+    notice:
+      !c.req.query("error") && notice && Object.hasOwn(notices, notice) ? notices[notice] : null,
     verificationError: Boolean(c.req.query("error")),
   };
 });
