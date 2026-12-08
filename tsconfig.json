@@ -13,6 +13,8 @@
     "jsx": "react-jsx"
   },
   "include": [
+    "auth.ts",
+    "void.config.ts",
     "src",
     "pages",
     "routes",

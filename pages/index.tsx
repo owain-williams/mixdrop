@@ -1,121 +1,110 @@
-import { Form, useForm } from "@void/react";
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { auth } from "void/client";
 import type { Props } from "./index.server";
+import { passwordLimits } from "../src/password-limits";
 import "./style.css";
 
-export default function HomePage({ messages }: Props) {
-  const form = useForm("/", { text: "" });
+const modes = {
+  login: { title: "Log in", button: "Log in" },
+  signup: { title: "Create an account", button: "Sign up" },
+  verify: { title: "Resend verification", button: "Send verification email" },
+  forgot: { title: "Forgot your password?", button: "Send password reset email" },
+};
+
+type Mode = keyof typeof modes;
+const modeOrder: Array<Mode> = ["login", "signup", "verify", "forgot"];
+type Notice = { type: "error" | "status"; text: string };
+const verificationReturn = "/?notice=verification";
+const verificationSent = "If this address needs verification, check your email for a link.";
+const resetSent = "If an account exists for this address, check your email for a reset link.";
+const requestFailed = "That request could not be completed. Try again in a moment.";
+
+export default function LandingPage({ initialNotice }: Props) {
+  const [mode, setMode] = useState<Mode>("login");
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(initialNotice);
+  const { title, button } = modes[mode];
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) {
+      return;
+    }
+    const form = event.currentTarget;
+    const address = email.trim().toLowerCase();
+    const password = String(new FormData(form).get("password") ?? "");
+    setPending(true);
+    setNotice(null);
+    try {
+      if (mode === "login") {
+        const { error } = await auth.signIn.email({ email: address, password });
+        if (!error) {
+          window.location.assign("/app");
+          return;
+        }
+        const text = error.code === "EMAIL_NOT_VERIFIED"
+          ? "Verify your email before logging in. You can request another verification email below."
+          : error.code === "INVALID_EMAIL_OR_PASSWORD"
+            ? "The email or password is incorrect."
+            : requestFailed;
+        setNotice({ type: "error", text });
+      } else if (mode === "signup") {
+        const { error } = await auth.signUp.email({
+          email: address,
+          password,
+          name: address.split("@")[0],
+          callbackURL: verificationReturn,
+        });
+        setNotice(error ? { type: "error", text: requestFailed } : { type: "status", text: verificationSent });
+      } else if (mode === "verify") {
+        const { error } = await auth.sendVerificationEmail({ email: address, callbackURL: verificationReturn });
+        setNotice(error ? { type: "error", text: requestFailed } : { type: "status", text: verificationSent });
+      } else {
+        const { error } = await auth.requestPasswordReset({ email: address, redirectTo: "/reset-password" });
+        setNotice(error ? { type: "error", text: requestFailed } : { type: "status", text: resetSent });
+      }
+    } catch {
+      setNotice({ type: "error", text: requestFailed });
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
-    <main className="starter">
-      <section id="center" aria-labelledby="welcome-title">
-        <div className="hero">
-          <img className="base" src="/stack.svg" width="170" height="179" alt="" />
-          <img className="framework" src="/react.svg" alt="React logo" />
-          <img className="void" src="/void.svg" alt="Void logo" />
-        </div>
-        <div className="starter-intro">
-          <h1 id="welcome-title">Welcome to Void</h1>
-          <div className="starter-description">
-            <p>
-              This starter is running in Pages mode. The list below is loaded from your database in <code>pages/index.server.ts</code>.
-            </p>
-            <p>API example: <a href="/api/hello">/api/hello</a></p>
-          </div>
-        </div>
-      </section>
-      <div className="ticks" aria-hidden="true"></div>
-      <section className="starter-demo" aria-labelledby="messages-title">
-        <div className="demo-content">
-          <h2 id="messages-title">Messages</h2>
-          {messages.length === 0 ? (
-            <p className="empty-state">
-              No messages yet. Run <code>void db seed</code> to load the sample row from <code>db/seed.ts</code>.
-            </p>
-          ) : (
-            <ul className="messages">
-              {messages.map((message) => (
-                <li key={message.id}>
-                  <strong>{message.text}</strong>
-                  <small>{String(message.createdAt)}</small>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Form form={form} className="message-form">
-            <label htmlFor="message-text">Message</label>
-            <div className="message-fields">
-              <input id="message-text" name="text" value={form.data.text} onChange={(event) => form.setData("text", event.target.value)} required maxLength={1000} />
-              <button type="submit" disabled={form.pending}>Add message</button>
-            </div>
-          </Form>
+    <main className="account-page">
+      <header>
+        <h1>Mixdrop</h1>
+        <p>Sign in with a verified email to access Mixdrop.</p>
+      </header>
+      <section className="account-card" aria-labelledby="account-title">
+        <h2 id="account-title">{title}</h2>
+        <form key={mode} method="post" onSubmit={(event) => void submit(event)} className="account-form">
+          <label htmlFor="account-email">Email</label>
+          <input id="account-email" name="email" type="email" autoComplete="email" required
+            value={email} onChange={(event) => setEmail(event.target.value)} />
+          {(mode === "login" || mode === "signup") && <>
+            <label htmlFor="account-password">Password</label>
+            <input id="account-password" name="password" type="password" required
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              minLength={mode === "signup" ? passwordLimits.min : undefined}
+              maxLength={passwordLimits.max}
+              aria-describedby={mode === "signup" ? "password-hint" : undefined} />
+            {mode === "signup" && <p id="password-hint">Use at least {passwordLimits.min} characters.</p>}
+          </>}
+          <button type="submit" disabled={pending}>{button}</button>
+        </form>
+        {notice && <p role={notice.type === "error" ? "alert" : "status"}>{notice.text}</p>}
+        <div className="account-options">
+          {modeOrder.map((item) => item === mode ? null : (
+            <button key={item} type="button" disabled={pending} onClick={() => {
+              setMode(item);
+              setNotice(null);
+            }}>{modes[item].title}</button>
+          ))}
         </div>
       </section>
-      <div className="ticks" aria-hidden="true"></div>
-      <section id="next-steps" aria-label="Resources">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://void.cloud/guide/quickstart" target="_blank" rel="noreferrer">
-                Quickstart
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank" rel="noreferrer">
-                <img className="button-icon" src="/react.svg" alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Void community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/voidzero-dev/void" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://discord.gg/cC6TEVFKSx" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/deploytovoid" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/voidzero.dev" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-      <div className="ticks" aria-hidden="true"></div>
-      <div id="spacer" aria-hidden="true"></div>
     </main>
   );
 }

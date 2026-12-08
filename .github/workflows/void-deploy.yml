@@ -33,4 +33,6 @@ jobs:
           # Required only when Cloudflare Access protects Worker readiness.
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-        run: pnpm exec void deploy --platform cloudflare
+          # Transactional sender on an onboarded Cloudflare Email Sending domain.
+          MIXDROP_EMAIL_FROM: ${{ vars.MIXDROP_EMAIL_FROM }}
+        run: pnpm exec void deploy --platform cloudflare --require-email
