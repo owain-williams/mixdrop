@@ -8,6 +8,13 @@
       "when": 1796749602509,
       "tag": "20261208170642_skinny_talkback",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796761062916,
+      "tag": "20261208201742_burly_rawhide_kid",
+      "breakpoints": true
     }
   ]
 }
